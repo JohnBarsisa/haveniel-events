@@ -272,3 +272,15 @@ body.inFrame #dock,body.inFrame #whatsapp{display:none}
  .lookCard iframe{height:calc(94svh - 165px)}
 }
 
+
+/* Keep the photography fully in view beside the editor, even with a wide heading. */
+@media(min-width:721px){
+ body:has(#editor:not([hidden])){background:#e9e3db}
+ body:has(#editor:not([hidden])) #page{width:100vw;zoom:var(--previewScale);background:var(--paper);box-shadow:3px 0 25px #3e1c1915}
+ body:has(#editor:not([hidden])) #page header{width:100vw}
+ body:has(#editor:not([hidden])) #page .cover{min-height:max(680px,100svh)}
+}
+@media(max-width:720px){
+ #manualLink{min-height:36px;padding:6px 10px}
+ .snapshots .pic-birthday{object-position:50% 16%}
+}

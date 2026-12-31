@@ -114,7 +114,7 @@ function paint(){
   const theme=tone(dark),hero=tone(heroDark);
   const vars={
     paper:theme.paper,ink:theme.ink,accent:theme.accent,reverse:theme.paper,
-    tint:mix(theme.paper,theme.accent,dark?.12:.085),head:hero.ink,headbg:hero.paper,
+    tint:mix(theme.paper,theme.accent,dark ? .12 : .085),head:hero.ink,headbg:hero.paper,
     highlight:hero.accent,veil:hero.paper
   };
   for(const [k,v] of Object.entries(vars)){
@@ -150,6 +150,7 @@ function initEditor(){
     if(d.panel){
       panel=d.panel;
       fillEditor();
+      if(Math.abs(scrollY-previewY)<8&&oldScroll<innerHeight*.5)previewPosition();
       $('button[data-panel="'+panel+'"]',editor).focus({preventScroll:true});
     }else if(d.cycle){
       const next=(design+6+Number(d.cycle))%6;
@@ -194,7 +195,13 @@ function initEditor(){
     if(!editor.hidden&&e.key==='Escape'&&!modal.open)endEdit();
   });
 }
-let panel='Colours',oldScroll=0,previewY=0;
+let panel='Colours',oldScroll=0,previewY=0,previewScale=1;
+function fitPreview(){
+  const space=innerWidth>960?408:350;
+  previewScale=phoneSheet.matches||editor.hidden?1:(document.documentElement.clientWidth-space)/innerWidth;
+  document.body.style.setProperty('--previewScale',String(previewScale));
+}
+addEventListener('resize',()=>{if(!editor.hidden)fitPreview()});
 function previewPosition(){
   if(!phoneSheet.matches)return;
   requestAnimationFrame(()=>{
@@ -209,13 +216,19 @@ function editLook(){
   close();
   oldScroll=scrollY;
   editor.hidden=false;
+  fitPreview();
+  if(!phoneSheet.matches)window.scrollTo({top:oldScroll*previewScale,behavior:'instant'});
   fillEditor();
   if(oldScroll<innerHeight*.5)previewPosition();else previewY=oldScroll;
   requestAnimationFrame(()=>$('[data-edit="finish"]',editor)?.focus({preventScroll:true}));
 }
 function endEdit(focus=true){
   if(editor.hidden)return;
-  editor.hidden=true;$('#dock').classList.remove('quiet');
+  const fullTop=scrollY/previewScale;
+  editor.hidden=true;
+  fitPreview();
+  if(!phoneSheet.matches)window.scrollTo({top:fullTop,behavior:'instant'});
+  $('#dock').classList.remove('quiet');
   if(phoneSheet.matches&&Math.abs(previewY-scrollY)<8)window.scrollTo({top:oldScroll,behavior:'instant'});
   if(focus)$('#dock [data-action="personalise"]').focus({preventScroll:true});
 }
@@ -223,14 +236,10 @@ function refreshLook(){
   paint();replaceURL();updateEditor();
 }
 async function copyLink(){
-  const url=lookLink(design,logo,look);
+  const url=lookLink(design,logo,look),input=$('#manualLink');
+  input.value=url;input.hidden=false;
   try{await navigator.clipboard.writeText(url);toast('Link copied with this look')}
-  catch{
-    const input=$('#manualLink');
-    if(!input)return;
-    input.hidden=false;input.value=url;input.focus();input.select();
-    toast('Select and copy the link');
-  }
+  catch{input.focus();input.select();toast('Select and copy the link')}
 }
 function option(field,value,html,cls='',label=''){
   return `<button type="button" data-field="${field}" data-value="${value}" class="${cls}" ${label?'aria-label="'+label+'"':''}>${html}</button>`;
@@ -289,7 +298,8 @@ function updateEditor(){
   });
   const picker=$('#accentColour');
   if(picker){
-    const colour=look.accent==='none'?(families[look.palette]||families[baseFamilies[design]])[document.body.dataset.hero==='dark'?4:3]:'#'+look.accent;
+    const darkHero=document.body.dataset.hero==='dark'||(document.body.dataset.hero==='original'&&[0,1,3].includes(design));
+    const colour=look.accent==='none'?(families[look.palette]||families[baseFamilies[design]])[darkHero?4:3]:'#'+look.accent;
     if(picker.value!==colour)picker.value=colour;
     picker.nextElementSibling.textContent=colour.toUpperCase();
   }
