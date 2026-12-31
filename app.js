@@ -55,7 +55,10 @@ const pick=(n,max=6)=>Number.isInteger(+n)&&+n>0&&+n<=max?+n-1:null;
 let design=Math.max(0,slugs.indexOf(params.get('design')));
 let logo=pick(params.get('logo'))??design;
 let slide=0, filter='All',galleryIds=[],choice='',draft={},saved=[],lastFocus,toastTimeout,observer;
-try {saved=JSON.parse(localStorage.getItem('haveniel:saved')||'[]').filter(x=>/^[0-5]-[0-5]$/.test(x))}catch{saved=[]}
+let look=loadLook();
+const editor=$('#editor');
+const framed=window!==window.top&&params.get('compare')==='1';
+try {saved=JSON.parse(localStorage.getItem('haveniel:saved')||'[]').filter(readKey)}catch{saved=[]}
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const modal=$('#modal'),inside=$('#inside');
 const instagram=(content=icons.insta)=>`<a class="instagram" target="_blank" rel="noopener noreferrer" aria-label="Haveniel Events on Instagram" href="${CONTACT.instagram}">${content}</a>`;
@@ -152,24 +155,21 @@ const method=[
  ['The celebration','On the day, we coordinate arrivals, cues and changes of plan so you can stay at the table with your guests.']
 ];
 function dock(){
- $('#dock').innerHTML=`<button data-action="designs" aria-label="Designs, ${design+1} of 6">${icons.grid} Designs <span>${design+1}/6</span></button><i></i><button data-action="logos">${icons.pen} Logos</button><i></i><button data-action="saved" class="shortlist" aria-label="Saved designs">${icons.heart}${saved.length?`<sup>${saved.length}</sup>`:''}</button>`;
+ $('#dock').innerHTML=`<button data-action="designs" aria-label="Designs, ${design+1} of 6">${icons.grid}<b>Designs</b><span>${design+1}/6</span></button><i></i><button data-action="logos">${icons.pen}<b>Logos</b></button><i></i><button data-action="personalise" class="tune" aria-controls="editor">${icons.tune}Personalise</button><i></i><button data-action="saved" class="shortlist" aria-label="Saved designs">${icons.heart}${saved.length?`<sup>${saved.length}</sup>`:''}</button>`;
  $('#whatsapp').innerHTML=icons.wa;
  $('#whatsapp').href=whatsappURL(hello);
  $('#whatsapp').title='WhatsApp · '+phoneLabel;
  $('#whatsapp').setAttribute('aria-label','Contact Haveniel on WhatsApp at '+phoneLabel);
 }
 function replaceURL(){
+ remember();
  if(window.havenielMedia)return;
- const url=new URL(location.href);
- url.searchParams.set('design',slugs[design]);
- url.searchParams.set('logo',logo+1);
- url.hash='';
- try{history.replaceState(null,'',url)}catch{}
+ try{history.replaceState(null,'',lookLink(design,logo,look,location.href))}catch{}
 }
 function render(){
  observer?.disconnect();
- document.body.className='d'+design;
- $('meta[name="theme-color"]').content=styles[design][3];
+ document.body.className='d'+design+(framed?' inFrame':'');
+ paint();
  document.title=styles[design][0]+' · Haveniel Events, Abuja';
  const seq=[[gallery,services,about],[services,signature,gallery,about],[about,gallery,services],[processStrip,services,gallery,about],[partyStrip,gallery,services,about],[gallery,about,services]][design];
  $('#page').innerHTML=`<main id="home">${head()}${hero()}${seq.map(f=>f()).join('')}${instagramRow()}</main>${contact()}`;
@@ -210,7 +210,7 @@ addEventListener('scroll',()=>{if(!ticking){ticking=true;requestAnimationFrame((
 function go(where){
  close();
  const target=document.getElementById(where);
- target?.scrollIntoView({behavior:reduced.matches?'instant':'smooth'});
+ target?.scrollIntoView({behavior:reduced.matches||look.motion==='reduced'?'instant':'smooth'});
 }
 function swipe(el,action){
  let x,y;
@@ -227,6 +227,7 @@ function toast(text){
  clearTimeout(toastTimeout);toastTimeout=setTimeout(()=>el.classList.remove('on'),2800);
 }
 function show(kind,title,html){
+ if(!editor.hidden)endEdit(false);
  if(!modal.open)lastFocus=document.activeElement;
  modal.className=kind;
  modal.setAttribute('aria-label',title);
@@ -241,9 +242,9 @@ modal.addEventListener('close',()=>{document.body.classList.remove('locked');las
 modal.addEventListener('click',e=>{if(e.target===modal){const b=modal.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)close()}});
 $('.close').innerHTML=icons.close;
 const title=(cap,txt)=>`${eyebrow(cap)}<h2 id="modalTitle">${txt}</h2>`;
-const current=()=>design+'-'+logo;
-const reviewText=(d,l)=>`Haveniel Events — my pick is design ${format(d+1)} (${styles[d][0]}) with logo ${format(l+1)} (${styles[l][5]}).`;
-function setDesign(d,l=d){
+const current=()=>keyOf(design,logo,look);
+function setDesign(d,l=d,appearance=look){
+ look=appearance;oldScroll=0;
  close();$('#dock').classList.remove('quiet');design=d;logo=l;slide=0;filter='All';replaceURL();
  window.scrollTo({top:0,behavior:'instant'});render();
 }
@@ -251,13 +252,13 @@ function review(tab){
  const tabs=['designs','logos','saved'];
  const headings=['Choose a design','Pair a logo','Your shortlist'];
  const chosen=styles[design];
- const tabsUI=`<div class="reviewtabs">${tabs.map((t,i)=>`<button data-action="${t}" aria-pressed="${tab===t}">${['Designs','Logos','Saved ('+saved.length+')'][i]}</button>`).join('')}</div>`;
+ const tabsUI=`<div class="reviewtabs">${tabs.map((t,i)=>`<button data-action="${t}" aria-pressed="${tab===t}">${['Designs','Logos','Saved ('+saved.length+')'][i]}</button>`).join('')}<button data-action="personalise">${icons.tune}Personalise</button></div>`;
  let view='';
  if(tab==='designs') view=`<div class="picks">${styles.map((s,i)=>`<button class="pick" data-design="${i}" aria-pressed="${design===i}"><div class="pict">${image(s[2],'','eager')}<div class="mini m${i}">${s[0]}</div>${design===i?`<span>${icons.check}</span>`:''}</div><b>${format(i+1)} &nbsp; ${s[1]}</b></button>`).join('')}</div>`;
  if(tab==='logos') view=`<div class="picks">${styles.map((s,i)=>`<button data-logo="${i}" class="pick" aria-pressed="${logo===i}"><div class="logobox" style="background:${chosen[3]}">${brand(i)}${logo===i?`<span>${icons.check}</span>`:''}</div><b>${format(i+1)} &nbsp; ${s[5]}</b></button>`).join('')}</div>
  <div class="logoActions"><a download="Haveniel-${styles[logo][5].replaceAll(' ','-')}.svg" href="${asset('logos/'+(logo+1)+'.svg')}" class="under">Download selected logo (SVG)</a>${btn('resetLogo','Use matching logo','under')}</div>`;
- if(tab==='saved') view=`<div class="savedList">${saved.length?saved.map(k=>{const [d,l]=k.split('-').map(Number);return `<div class="savedRow"><button data-restore="${k}">${image(styles[d][2],'','eager')}<span>${format(d+1)} · ${styles[d][0]}<small>Logo ${l+1} · ${styles[l][5]}</small></span></button><button class="under" data-copy="${k}">Copy pick</button><button data-remove="${k}" aria-label="Remove ${styles[d][0]} with logo ${l+1}">${icons.close}</button></div>`}).join(''):'<p>Save a design and logo together to compare your favourites here.</p>'}</div><p class="note">Saved on this device. Copy a pick to tell your designer which pairing you prefer.</p>`;
- show('studio','Design preview',`${title('Haveniel Events · Design studio',headings[tabs.indexOf(tab)])}${tabsUI}${view}<div class="reviewfoot"><div><small>Current pairing</small><b>${chosen[0]} &nbsp; + &nbsp; ${styles[logo][5]}</b></div>${btn('save',saved.includes(current())?icons.check+'Unsave':icons.heart+'Save pairing','solid')}${btn('close','View site','outline')}</div>
+ if(tab==='saved') view=`${saved.length>1&&!window.havenielMedia&&!framed?btn('compareLooks',icons.grid+'Compare looks','under compareAction'):''}<div class="savedList">${saved.length?saved.map(k=>{const [d,l,settings]=readKey(k);return `<div class="savedRow"><button data-restore="${k}">${image(styles[d][2],'','eager')}<span>${format(d+1)} · ${styles[d][0]}<small>Logo ${l+1} · ${styles[l][5]}</small><small>${describeLook(d,settings)}</small></span></button><button class="under" data-copy="${k}">Copy pick</button><button data-remove="${k}" aria-label="Remove ${styles[d][0]} with logo ${l+1}">${icons.close}</button></div>`}).join(''):'<p>Personalise a design and save it here to compare your favourite looks.</p>'}</div><p class="note">Saved on this device. Copy a pick to share its settings and a link to the full preview.</p>`;
+ show('studio','Design preview',`${title('Haveniel Events · Design studio',headings[tabs.indexOf(tab)])}${tabsUI}${view}<div class="reviewfoot"><div><small>Current look</small><b>${chosen[0]} &nbsp; + &nbsp; ${styles[logo][5]}</b></div>${btn('save',saved.includes(current())?icons.check+'Unsave':icons.heart+'Save look','solid')}${btn('close','View site','outline')}</div>
  <div class="feedback" role="status"></div>`);
 }
 function setLogo(i){
@@ -265,12 +266,13 @@ function setLogo(i){
  $$('#page .wordmark').forEach(el=>el.src=asset('logos/'+(logo+1)+'.svg'));
  close();toast(styles[design][0]+'  +  '+styles[logo][5]);
 }
-function toggleSave(key){
+function toggleSave(key,editing=false){
  if(saved.includes(key))saved=saved.filter(v=>v!==key);
  else saved.unshift(key);
  let persisted=true;
  try{localStorage.setItem('haveniel:saved',JSON.stringify(saved))}catch{persisted=false}
- dock();review('saved');
+ dock();if(editing)return persisted;
+ review('saved');
  if(!persisted)$('.feedback').textContent='Storage is unavailable. Your picks will last until you leave this page.';
 }
 async function copyText(text){
@@ -343,7 +345,7 @@ function theme(){
  show('feature','Party style',`${title('Your party palette','Pick a mood')}<div class="moods">${['flower','porcelain','feast'].map((id,i)=>`<button data-theme="${id}" aria-pressed="${i===0}">${image(id,'','eager')}${photos[id][0]}</button>`).join('')}</div><p id="tip">${photos.flower[3]}</p>${btn('useTheme','Plan with these colours','solid')}`);
 }
 const actions={
- close,plan:()=>plan(),designs:()=>review('designs'),logos:()=>review('logos'),saved:()=>review('saved'),save:()=>toggleSave(current()),resetLogo:()=>setLogo(design),
+ close,compareLooks,personalise:editLook,plan:()=>plan(),designs:()=>review('designs'),logos:()=>review('logos'),saved:()=>review('saved'),save:()=>toggleSave(current()),resetLogo:()=>setLogo(design),
  menu:()=>show('menu','Navigation',`${brand()}<nav>${links()}</nav>${btn('plan','Enquire now','solid')}${instagram(icons.insta+' Instagram')}`),
  process:()=>show('feature','Our process',`${title('From idea to celebration','How we plan')}${method.map(m=>`<h3>${m[0]}</h3><p>${m[1]}</p>`).join('')}${btn('plan','Start a conversation','solid')}`),
  credits:()=>show('feature','Preview information',`${title('Six design concepts','About this preview')}<p>Haveniel Events is an Abuja event planning business founded by Ojoma Abu. The Instagram strip and founder portrait are from the supplied profile screenshots.</p><p>The large images are AI-generated style studies. The service descriptions, planning tools and design options are proposals for review. Confirm details with the studio before booking.</p><p>Selections stay on this device. The enquiry form prepares a message for WhatsApp or your email app. You choose when to send it.</p>${instagram('@haveniel_events')}`),
@@ -351,7 +353,7 @@ const actions={
  copyEnquiry:()=>copyText(brief),invite,seating,theme,
  useInvite:()=>{if(!$('#when').reportValidity())return;choice='I like the garden invitation'+($('#names').value?' for '+$('#names').value:'')+'.';if($('#when').value)draft.date=$('#when').value;plan('Wedding')},
  useTables:()=>{draft.guests=$('#guests').value;choice=`I’m considering ${$('.layout h3').textContent} of ${$('#capacity').value} seats.`;plan()},
- useTheme:()=>{choice='I like the “'+photos[$('[data-theme][aria-pressed="true"]').dataset.theme][0]+'” palette.';plan('Birthday')},
+ useTheme:()=>{choice='I like the “'+photos[$('button[data-theme][aria-pressed="true"]').dataset.theme][0]+'” palette.';plan('Birthday')},
  colour:()=>{const coloured=$('.print').classList.toggle('coloured');$('.print img').outerHTML=image(coloured?'velvet':'mono','appear','eager');$('.print button').textContent=coloured?'View in monochrome':'View in colour';$('.paperline span').textContent=coloured?'Coral and wine, in the garden.':'Two people, one guest list.'}
 };
 document.addEventListener('click',e=>{
@@ -360,8 +362,8 @@ document.addEventListener('click',e=>{
  else if(d.action)actions[d.action]?.();
  else if(d.design!=null)setDesign(+d.design);
  else if(d.logo!=null)setLogo(+d.logo);
- else if(d.restore)setDesign(...d.restore.split('-').map(Number));
- else if(d.copy)copyText(reviewText(...d.copy.split('-').map(Number)));
+ else if(d.restore)setDesign(...readKey(d.restore));
+ else if(d.copy)copyText(reviewText(...readKey(d.copy)));
  else if(d.remove)toggleSave(d.remove);
  else if(d.slide)changeSlide(+d.slide);
  else if(d.filter){filter=d.filter;filterGallery()}
@@ -369,7 +371,7 @@ document.addEventListener('click',e=>{
  else if(d.archive!=null)viewPhoto(+d.archive,true);
  else if(d.photochange)movePhoto(+d.photochange);
  else if(d.offer!=null)plan(offerings[+d.offer][3]);
- else if(d.theme){$$('[data-theme]').forEach(t=>t.setAttribute('aria-pressed',t===b));$('#tip').textContent=photos[d.theme][3]}
+ else if(d.theme){$$('button[data-theme]').forEach(t=>t.setAttribute('aria-pressed',t===b));$('#tip').textContent=photos[d.theme][3]}
  else if(d.fabric){
   const sec={royal:'porcelain',bride:'garden',birthday:'flower'}[d.fabric];
   $('.fabric').innerHTML=`${image(d.fabric,'appear','eager')}<button data-photo="${sec}" aria-label="Explore ${photos[sec][0]}">${image(sec,'appear','eager')}</button>`;
@@ -380,10 +382,11 @@ document.addEventListener('keydown',e=>{
  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
  const delta=e.key==='ArrowLeft'?-1:1;
  if(modal.open&&modal.classList.contains('viewer'))movePhoto(delta);
- else if(!modal.open&&design===0&&scrollY<innerHeight*.6)changeSlide(delta)
+ else if(!modal.open&&editor.hidden&&design===0&&scrollY<innerHeight*.6)changeSlide(delta)
  }
 });
+initEditor();
 render();
 
 // Give visitors to the gallery a choice first. Direct design links open straight into the site.
-if (!params.has('design') && !params.has('logo') && !location.hash) review('designs');
+if (!params.has('design') && !params.has('logo') && !fields.some(k=>params.has(k)) && !location.hash) review('designs');
